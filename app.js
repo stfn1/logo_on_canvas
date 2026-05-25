@@ -3,6 +3,7 @@ const CANVAS_HEIGHT = 630;
 const LOGO_MAX_WIDTH = 0.68;
 const LOGO_MAX_HEIGHT = 0.3;
 const COLOR_MATCH_DISTANCE = 42;
+const VECTOR_RENDER_SCALE = 3;
 
 const state = {
   image: null,
@@ -81,12 +82,33 @@ function estimateBackground(data, width, height) {
   return isConsistent && background.a > 245 ? background : null;
 }
 
-function analyzeImage(image) {
+function getAnalysisSize(image, isVector) {
+  if (!isVector) {
+    return {
+      width: image.naturalWidth,
+      height: image.naturalHeight,
+    };
+  }
+
+  const ratio = image.naturalWidth / image.naturalHeight || CANVAS_WIDTH / CANVAS_HEIGHT;
+  const targetWidth = Math.max(image.naturalWidth, CANVAS_WIDTH * VECTOR_RENDER_SCALE);
+  const targetHeight = targetWidth / ratio;
+
+  return {
+    width: Math.round(targetWidth),
+    height: Math.round(targetHeight),
+  };
+}
+
+function analyzeImage(image, isVector) {
   const scratch = document.createElement("canvas");
   const scratchContext = scratch.getContext("2d", { willReadFrequently: true });
-  scratch.width = image.naturalWidth;
-  scratch.height = image.naturalHeight;
-  scratchContext.drawImage(image, 0, 0);
+  const analysisSize = getAnalysisSize(image, isVector);
+  scratch.width = analysisSize.width;
+  scratch.height = analysisSize.height;
+  scratchContext.imageSmoothingEnabled = true;
+  scratchContext.imageSmoothingQuality = "high";
+  scratchContext.drawImage(image, 0, 0, scratch.width, scratch.height);
 
   const imageData = scratchContext.getImageData(0, 0, scratch.width, scratch.height);
   const { data, width, height } = imageData;
@@ -191,13 +213,14 @@ function safeFilename(name) {
 
 function loadFile(file) {
   if (!file || !file.type.startsWith("image/")) return;
+  const isVector = file.type === "image/svg+xml" || file.name.toLowerCase().endsWith(".svg");
 
   const reader = new FileReader();
   reader.addEventListener("load", () => {
     const image = new Image();
     image.addEventListener("load", () => {
       state.image = image;
-      state.analysis = analyzeImage(image);
+      state.analysis = analyzeImage(image, isVector);
       state.sourceName = safeFilename(file.name) || "logo-canvas";
       elements.downloadButton.disabled = false;
       elements.dropHint.textContent = file.name;
