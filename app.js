@@ -1,0 +1,250 @@
+const CANVAS_WIDTH = 1200;
+const CANVAS_HEIGHT = 630;
+const LOGO_MAX_WIDTH = 0.68;
+const LOGO_MAX_HEIGHT = 0.3;
+const COLOR_MATCH_DISTANCE = 42;
+
+const state = {
+  image: null,
+  sourceName: "logo-canvas",
+  analysis: null,
+};
+
+const elements = {
+  canvas: document.querySelector("#previewCanvas"),
+  dropZone: document.querySelector("#dropZone"),
+  dropHint: document.querySelector("#dropHint"),
+  fileInput: document.querySelector("#fileInput"),
+  downloadButton: document.querySelector("#downloadButton"),
+};
+
+const context = elements.canvas.getContext("2d");
+elements.canvas.width = CANVAS_WIDTH;
+elements.canvas.height = CANVAS_HEIGHT;
+
+function colorDistance(a, b) {
+  return Math.hypot(a.r - b.r, a.g - b.g, a.b - b.b);
+}
+
+function luminance(color) {
+  return (0.2126 * color.r + 0.7152 * color.g + 0.0722 * color.b) / 255;
+}
+
+function pixelAt(data, width, x, y) {
+  const index = (y * width + x) * 4;
+  return {
+    r: data[index],
+    g: data[index + 1],
+    b: data[index + 2],
+    a: data[index + 3],
+  };
+}
+
+function averageColors(colors) {
+  const total = colors.reduce(
+    (sum, color) => ({
+      r: sum.r + color.r,
+      g: sum.g + color.g,
+      b: sum.b + color.b,
+      a: sum.a + color.a,
+    }),
+    { r: 0, g: 0, b: 0, a: 0 },
+  );
+
+  return {
+    r: total.r / colors.length,
+    g: total.g / colors.length,
+    b: total.b / colors.length,
+    a: total.a / colors.length,
+  };
+}
+
+function estimateBackground(data, width, height) {
+  const samples = [];
+  const inset = Math.max(2, Math.floor(Math.min(width, height) * 0.025));
+  const points = [
+    [inset, inset],
+    [width - inset - 1, inset],
+    [inset, height - inset - 1],
+    [width - inset - 1, height - inset - 1],
+  ];
+
+  points.forEach(([x, y]) => samples.push(pixelAt(data, width, x, y)));
+
+  if (samples.every((sample) => sample.a < 10)) {
+    return null;
+  }
+
+  const background = averageColors(samples);
+  const isConsistent = samples.every((sample) => colorDistance(sample, background) < 24);
+
+  return isConsistent && background.a > 245 ? background : null;
+}
+
+function analyzeImage(image) {
+  const scratch = document.createElement("canvas");
+  const scratchContext = scratch.getContext("2d", { willReadFrequently: true });
+  scratch.width = image.naturalWidth;
+  scratch.height = image.naturalHeight;
+  scratchContext.drawImage(image, 0, 0);
+
+  const imageData = scratchContext.getImageData(0, 0, scratch.width, scratch.height);
+  const { data, width, height } = imageData;
+  const background = estimateBackground(data, width, height);
+  const shouldRemoveBackground = Boolean(background);
+  let minX = width;
+  let minY = height;
+  let maxX = -1;
+  let maxY = -1;
+  let logoR = 0;
+  let logoG = 0;
+  let logoB = 0;
+  let logoCount = 0;
+
+  for (let y = 0; y < height; y += 1) {
+    for (let x = 0; x < width; x += 1) {
+      const index = (y * width + x) * 4;
+      const color = {
+        r: data[index],
+        g: data[index + 1],
+        b: data[index + 2],
+        a: data[index + 3],
+      };
+      const transparent = color.a < 10;
+      const sameAsBackground =
+        shouldRemoveBackground && colorDistance(color, background) < COLOR_MATCH_DISTANCE;
+
+      if (transparent || sameAsBackground) {
+        data[index + 3] = 0;
+        continue;
+      }
+
+      minX = Math.min(minX, x);
+      minY = Math.min(minY, y);
+      maxX = Math.max(maxX, x);
+      maxY = Math.max(maxY, y);
+      logoR += color.r;
+      logoG += color.g;
+      logoB += color.b;
+      logoCount += 1;
+    }
+  }
+
+  const bounds =
+    maxX >= minX && maxY >= minY
+      ? { sx: minX, sy: minY, sw: maxX - minX + 1, sh: maxY - minY + 1 }
+      : { sx: 0, sy: 0, sw: width, sh: height };
+  const logoColor = logoCount
+    ? { r: logoR / logoCount, g: logoG / logoCount, b: logoB / logoCount }
+    : { r: 0, g: 0, b: 0 };
+  const backgroundIsDark = background && luminance(background) < 0.18;
+  const backgroundIsLight = background && luminance(background) > 0.86;
+  const canvasColor =
+    backgroundIsDark || (!backgroundIsLight && luminance(logoColor) > 0.62) ? "#000000" : "#ffffff";
+
+  scratchContext.putImageData(imageData, 0, 0);
+
+  return {
+    background,
+    bounds,
+    canvasColor,
+    processedCanvas: scratch,
+  };
+}
+
+function draw() {
+  context.fillStyle = state.analysis?.canvasColor || "#ffffff";
+  context.fillRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
+
+  if (!state.image || !state.analysis) return;
+
+  const source = state.analysis.bounds;
+  const maxWidth = CANVAS_WIDTH * LOGO_MAX_WIDTH;
+  const maxHeight = CANVAS_HEIGHT * LOGO_MAX_HEIGHT;
+  const imageRatio = source.sw / source.sh;
+  const boxRatio = maxWidth / maxHeight;
+  const drawWidth = imageRatio > boxRatio ? maxWidth : maxHeight * imageRatio;
+  const drawHeight = imageRatio > boxRatio ? maxWidth / imageRatio : maxHeight;
+  const x = (CANVAS_WIDTH - drawWidth) / 2;
+  const y = (CANVAS_HEIGHT - drawHeight) / 2;
+
+  context.drawImage(
+    state.analysis.processedCanvas,
+    source.sx,
+    source.sy,
+    source.sw,
+    source.sh,
+    x,
+    y,
+    drawWidth,
+    drawHeight,
+  );
+}
+
+function safeFilename(name) {
+  return name
+    .replace(/\.[^/.]+$/, "")
+    .replace(/[^a-z0-9-_]+/gi, "-")
+    .replace(/^-+|-+$/g, "")
+    .toLowerCase();
+}
+
+function loadFile(file) {
+  if (!file || !file.type.startsWith("image/")) return;
+
+  const reader = new FileReader();
+  reader.addEventListener("load", () => {
+    const image = new Image();
+    image.addEventListener("load", () => {
+      state.image = image;
+      state.analysis = analyzeImage(image);
+      state.sourceName = safeFilename(file.name) || "logo-canvas";
+      elements.downloadButton.disabled = false;
+      elements.dropHint.textContent = file.name;
+      elements.dropHint.classList.add("is-loaded");
+      draw();
+    });
+    image.addEventListener("error", () => {
+      elements.dropHint.textContent = "That image could not be loaded";
+      elements.dropHint.classList.remove("is-loaded");
+    });
+    image.src = reader.result;
+  });
+  reader.readAsDataURL(file);
+}
+
+function downloadPng() {
+  draw();
+
+  const link = document.createElement("a");
+  link.download = `${state.sourceName}-canvas.png`;
+  link.href = elements.canvas.toDataURL("image/png");
+  link.click();
+}
+
+elements.fileInput.addEventListener("change", (event) => {
+  loadFile(event.target.files[0]);
+});
+
+elements.dropZone.addEventListener("dragenter", (event) => {
+  event.preventDefault();
+  elements.dropZone.classList.add("is-dragging");
+});
+
+elements.dropZone.addEventListener("dragover", (event) => {
+  event.preventDefault();
+});
+
+elements.dropZone.addEventListener("dragleave", () => {
+  elements.dropZone.classList.remove("is-dragging");
+});
+
+elements.dropZone.addEventListener("drop", (event) => {
+  event.preventDefault();
+  elements.dropZone.classList.remove("is-dragging");
+  loadFile(event.dataTransfer.files[0]);
+});
+
+elements.downloadButton.addEventListener("click", downloadPng);
+
+draw();

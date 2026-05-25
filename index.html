@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Logo Canvas Normalizer</title>
+    <link rel="icon" href="favicon.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <main class="app-shell">
+      <section class="workspace" aria-label="Logo normalizer">
+        <div class="toolbar">
+          <button id="downloadButton" class="primary-action" type="button" disabled>
+            Download PNG
+          </button>
+        </div>
+
+        <section class="preview-panel" aria-label="Preview">
+          <label id="dropZone" class="drop-zone" for="fileInput">
+            <input
+              id="fileInput"
+              type="file"
+              accept="image/svg+xml,image/png,image/jpeg,image/webp,image/gif,image/avif"
+            />
+            <canvas id="previewCanvas" width="1200" height="630"></canvas>
+            <span id="dropHint" class="drop-hint" aria-live="polite"></span>
+          </label>
+        </section>
+      </section>
+    </main>
+
+    <script src="app.js"></script>
+  </body>
+</html>
