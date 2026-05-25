@@ -1,9 +1,12 @@
 const CANVAS_WIDTH = 1200;
 const CANVAS_HEIGHT = 630;
-const LOGO_MAX_WIDTH = 0.68;
-const LOGO_MAX_HEIGHT = 0.3;
+const WIDE_LOGO_MAX_WIDTH = 0.68;
+const STANDARD_LOGO_MAX_WIDTH = 0.6;
+const COMPACT_LOGO_MAX_WIDTH = 0.42;
+const WIDE_LOGO_MAX_HEIGHT = 0.3;
+const STANDARD_LOGO_MAX_HEIGHT = 0.24;
 const COLOR_MATCH_DISTANCE = 42;
-const VECTOR_RENDER_SCALE = 3;
+const VECTOR_RENDER_SCALE = 6;
 
 const state = {
   image: null,
@@ -161,6 +164,7 @@ function analyzeImage(image, isVector) {
     : { r: 0, g: 0, b: 0 };
   const backgroundIsDark = background && luminance(background) < 0.18;
   const backgroundIsLight = background && luminance(background) > 0.86;
+  const needsBackgroundRemoval = Boolean(background && !backgroundIsDark && !backgroundIsLight);
   const canvasColor =
     backgroundIsDark || (!backgroundIsLight && luminance(logoColor) > 0.62) ? "#000000" : "#ffffff";
 
@@ -170,32 +174,66 @@ function analyzeImage(image, isVector) {
     background,
     bounds,
     canvasColor,
+    isVector,
+    needsBackgroundRemoval,
     processedCanvas: scratch,
   };
 }
 
+function getLogoFit(source) {
+  const ratio = source.sw / source.sh;
+
+  if (ratio >= 4) {
+    return {
+      maxWidth: CANVAS_WIDTH * WIDE_LOGO_MAX_WIDTH,
+      maxHeight: CANVAS_HEIGHT * WIDE_LOGO_MAX_HEIGHT,
+    };
+  }
+
+  if (ratio >= 2.2) {
+    return {
+      maxWidth: CANVAS_WIDTH * STANDARD_LOGO_MAX_WIDTH,
+      maxHeight: CANVAS_HEIGHT * STANDARD_LOGO_MAX_HEIGHT,
+    };
+  }
+
+  return {
+    maxWidth: CANVAS_WIDTH * COMPACT_LOGO_MAX_WIDTH,
+    maxHeight: CANVAS_HEIGHT * STANDARD_LOGO_MAX_HEIGHT,
+  };
+}
+
 function draw() {
+  context.imageSmoothingEnabled = true;
+  context.imageSmoothingQuality = "high";
   context.fillStyle = state.analysis?.canvasColor || "#ffffff";
   context.fillRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
 
   if (!state.image || !state.analysis) return;
 
   const source = state.analysis.bounds;
-  const maxWidth = CANVAS_WIDTH * LOGO_MAX_WIDTH;
-  const maxHeight = CANVAS_HEIGHT * LOGO_MAX_HEIGHT;
+  const { maxWidth, maxHeight } = getLogoFit(source);
   const imageRatio = source.sw / source.sh;
   const boxRatio = maxWidth / maxHeight;
   const drawWidth = imageRatio > boxRatio ? maxWidth : maxHeight * imageRatio;
   const drawHeight = imageRatio > boxRatio ? maxWidth / imageRatio : maxHeight;
   const x = (CANVAS_WIDTH - drawWidth) / 2;
   const y = (CANVAS_HEIGHT - drawHeight) / 2;
+  const shouldDrawOriginalVector = state.analysis.isVector && !state.analysis.needsBackgroundRemoval;
+  const drawSource = shouldDrawOriginalVector ? state.image : state.analysis.processedCanvas;
+  const sourceScaleX = shouldDrawOriginalVector
+    ? state.image.naturalWidth / state.analysis.processedCanvas.width
+    : 1;
+  const sourceScaleY = shouldDrawOriginalVector
+    ? state.image.naturalHeight / state.analysis.processedCanvas.height
+    : 1;
 
   context.drawImage(
-    state.analysis.processedCanvas,
-    source.sx,
-    source.sy,
-    source.sw,
-    source.sh,
+    drawSource,
+    source.sx * sourceScaleX,
+    source.sy * sourceScaleY,
+    source.sw * sourceScaleX,
+    source.sh * sourceScaleY,
     x,
     y,
     drawWidth,
