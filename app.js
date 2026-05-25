@@ -1,10 +1,7 @@
 const CANVAS_WIDTH = 1200;
 const CANVAS_HEIGHT = 630;
-const WIDE_LOGO_MAX_WIDTH = 0.68;
-const STANDARD_LOGO_MAX_WIDTH = 0.6;
-const COMPACT_LOGO_MAX_WIDTH = 0.42;
-const WIDE_LOGO_MAX_HEIGHT = 0.3;
-const STANDARD_LOGO_MAX_HEIGHT = 0.24;
+const LOGO_SAFE_WIDTH = 0.58;
+const LOGO_SAFE_HEIGHT = 0.23;
 const COLOR_MATCH_DISTANCE = 42;
 const VECTOR_RENDER_SCALE = 6;
 
@@ -181,25 +178,9 @@ function analyzeImage(image, isVector) {
 }
 
 function getLogoFit(source) {
-  const ratio = source.sw / source.sh;
-
-  if (ratio >= 4) {
-    return {
-      maxWidth: CANVAS_WIDTH * WIDE_LOGO_MAX_WIDTH,
-      maxHeight: CANVAS_HEIGHT * WIDE_LOGO_MAX_HEIGHT,
-    };
-  }
-
-  if (ratio >= 2.2) {
-    return {
-      maxWidth: CANVAS_WIDTH * STANDARD_LOGO_MAX_WIDTH,
-      maxHeight: CANVAS_HEIGHT * STANDARD_LOGO_MAX_HEIGHT,
-    };
-  }
-
   return {
-    maxWidth: CANVAS_WIDTH * COMPACT_LOGO_MAX_WIDTH,
-    maxHeight: CANVAS_HEIGHT * STANDARD_LOGO_MAX_HEIGHT,
+    maxWidth: CANVAS_WIDTH * LOGO_SAFE_WIDTH,
+    maxHeight: CANVAS_HEIGHT * LOGO_SAFE_HEIGHT,
   };
 }
 
@@ -219,12 +200,12 @@ function draw() {
   const drawHeight = imageRatio > boxRatio ? maxWidth / imageRatio : maxHeight;
   const x = (CANVAS_WIDTH - drawWidth) / 2;
   const y = (CANVAS_HEIGHT - drawHeight) / 2;
-  const shouldDrawOriginalVector = state.analysis.isVector && !state.analysis.needsBackgroundRemoval;
-  const drawSource = shouldDrawOriginalVector ? state.image : state.analysis.processedCanvas;
-  const sourceScaleX = shouldDrawOriginalVector
+  const shouldDrawOriginal = !state.analysis.needsBackgroundRemoval;
+  const drawSource = shouldDrawOriginal ? state.image : state.analysis.processedCanvas;
+  const sourceScaleX = shouldDrawOriginal
     ? state.image.naturalWidth / state.analysis.processedCanvas.width
     : 1;
-  const sourceScaleY = shouldDrawOriginalVector
+  const sourceScaleY = shouldDrawOriginal
     ? state.image.naturalHeight / state.analysis.processedCanvas.height
     : 1;
 
