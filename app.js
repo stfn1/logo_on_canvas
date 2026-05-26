@@ -62,24 +62,42 @@ function averageColors(colors) {
 
 function estimateBackground(data, width, height) {
   const samples = [];
-  const inset = Math.max(2, Math.floor(Math.min(width, height) * 0.025));
-  const points = [
-    [inset, inset],
-    [width - inset - 1, inset],
-    [inset, height - inset - 1],
-    [width - inset - 1, height - inset - 1],
-  ];
+  const step = Math.max(1, Math.floor(Math.min(width, height) / 80));
 
-  points.forEach(([x, y]) => samples.push(pixelAt(data, width, x, y)));
+  for (let x = 0; x < width; x += step) {
+    samples.push(pixelAt(data, width, x, 0));
+    samples.push(pixelAt(data, width, x, height - 1));
+  }
+
+  for (let y = 0; y < height; y += step) {
+    samples.push(pixelAt(data, width, 0, y));
+    samples.push(pixelAt(data, width, width - 1, y));
+  }
 
   if (samples.every((sample) => sample.a < 10)) {
     return null;
   }
 
-  const background = averageColors(samples);
-  const isConsistent = samples.every((sample) => colorDistance(sample, background) < 24);
+  const opaqueSamples = samples.filter((sample) => sample.a > 245);
+  const whiteSamples = opaqueSamples.filter(
+    (sample) => sample.r > 245 && sample.g > 245 && sample.b > 245,
+  );
+  const blackSamples = opaqueSamples.filter(
+    (sample) => sample.r < 10 && sample.g < 10 && sample.b < 10,
+  );
 
-  return isConsistent && background.a > 245 ? background : null;
+  if (whiteSamples.length / opaqueSamples.length > 0.35) {
+    return { r: 255, g: 255, b: 255, a: 255 };
+  }
+
+  if (blackSamples.length / opaqueSamples.length > 0.35) {
+    return { r: 0, g: 0, b: 0, a: 255 };
+  }
+
+  const background = averageColors(opaqueSamples);
+  const matchingSamples = opaqueSamples.filter((sample) => colorDistance(sample, background) < 24);
+
+  return matchingSamples.length / opaqueSamples.length > 0.7 ? background : null;
 }
 
 function getAnalysisSize(image, isVector) {
@@ -162,8 +180,11 @@ function analyzeImage(image, isVector) {
   const backgroundIsDark = background && luminance(background) < 0.18;
   const backgroundIsLight = background && luminance(background) > 0.86;
   const needsBackgroundRemoval = Boolean(background && !backgroundIsDark && !backgroundIsLight);
-  const canvasColor =
-    backgroundIsDark || (!backgroundIsLight && luminance(logoColor) > 0.62) ? "#000000" : "#ffffff";
+  const hasTransparentBackground = !background;
+  const logoIsVeryLight = luminance(logoColor) > 0.78;
+  const canvasColor = backgroundIsDark || (hasTransparentBackground && logoIsVeryLight)
+    ? "#000000"
+    : "#ffffff";
 
   scratchContext.putImageData(imageData, 0, 0);
 
