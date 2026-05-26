@@ -74,7 +74,9 @@ function estimateBackground(data, width, height) {
     samples.push(pixelAt(data, width, width - 1, y));
   }
 
-  if (samples.every((sample) => sample.a < 10)) {
+  const transparentSamples = samples.filter((sample) => sample.a < 10);
+
+  if (transparentSamples.length / samples.length > 0.1) {
     return null;
   }
 
