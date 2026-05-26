@@ -61,8 +61,21 @@ function averageColors(colors) {
 }
 
 function estimateBackground(data, width, height) {
+  const gridSamples = [];
   const samples = [];
   const step = Math.max(1, Math.floor(Math.min(width, height) / 80));
+
+  for (let y = 0; y < height; y += step) {
+    for (let x = 0; x < width; x += step) {
+      gridSamples.push(pixelAt(data, width, x, y));
+    }
+  }
+
+  const transparentGridSamples = gridSamples.filter((sample) => sample.a < 10);
+
+  if (transparentGridSamples.length / gridSamples.length > 0.1) {
+    return null;
+  }
 
   for (let x = 0; x < width; x += step) {
     samples.push(pixelAt(data, width, x, 0));
@@ -81,6 +94,11 @@ function estimateBackground(data, width, height) {
   }
 
   const opaqueSamples = samples.filter((sample) => sample.a > 245);
+
+  if (!opaqueSamples.length) {
+    return null;
+  }
+
   const whiteSamples = opaqueSamples.filter(
     (sample) => sample.r > 245 && sample.g > 245 && sample.b > 245,
   );
